@@ -1,56 +1,72 @@
-# Welcome to your Expo app 👋
+# Skrach Art Mobile App (iOS & Android)
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Cross-platform **Expo (React Native + Expo Router + TypeScript)** mobile app for **Skrach Art**, sharing the exact same backend, PostgreSQL database, Better Auth accounts, Cloudflare R2 media uploads, SkrachShop cart/orders, Creator Studio, and Operations Hub as the Next.js webapp (`../webapp`).
 
-## Get started
+---
 
-1. Install dependencies
+## 1. Local Development
 
+1. Copy `.env.example` to `.env`:
+   ```bash
+   cp .env.example .env
+   ```
+2. Set `EXPO_PUBLIC_API_URL` in `.env`:
+   - **Production backend:** `https://app.skrachart.co.ke`
+   - **Local Next.js backend on Android Emulator:** `http://10.0.2.2:3000`
+   - **Local Next.js backend on Physical Phone (same Wi-Fi):** `http://<YOUR_PC_LAN_IP>:3000`
+3. Start Expo:
    ```bash
    npm install
-   ```
-
-2. Start the app
-
-   ```bash
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+---
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## 2. Backend Prerequisites (in `../webapp`)
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+Before releasing the mobile app to testers or stores, deploy the Stage 1 updates in `../webapp`:
+1. Run database migration so the `device_push_token` table exists:
+   ```bash
+   npx prisma migrate deploy
+   ```
+2. Configure environment variables in Vercel / hosting:
+   - `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` (Google Sign-In)
+   - `APPLE_CLIENT_ID`, `APPLE_CLIENT_SECRET`, `APPLE_APP_BUNDLE_IDENTIFIER=ke.co.skrachart.app` (required for iOS App Store when Google Sign-In is enabled)
+   - `EXPO_PUSH_ACCESS_TOKEN` (optional, recommended for Expo Push API security)
+   - Safaricom M-Pesa Daraja & Card provider credentials for live SkrachShop checkout
 
-## Get a fresh project
+---
 
-When you're ready, run:
+## 3. Building & Submitting to iOS App Store & Google Play (from Windows)
+
+No Mac is required — **Expo Application Services (EAS)** builds signed iOS `.ipa` and Android `.aab`/`.apk` binaries in the cloud.
 
 ```bash
-npm run reset-project
+# 1. Install & log into EAS CLI
+npm install -g eas-cli
+eas login
+
+# 2. Link EAS project (adds extra.eas.projectId into app.json for Push Notifications)
+eas init
+
+# 3. Build internal test APK (Android) & TestFlight preview (iOS)
+eas build --platform android --profile preview
+eas build --platform ios --profile preview
+
+# 4. Build store production binaries
+eas build --platform all --profile production
+
+# 5. Submit directly to App Store Connect & Google Play Console
+eas submit --platform ios
+eas submit --platform android
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+---
 
-### Other setup steps
+## 4. App Store & Google Play Review Checklist
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- [x] **Single Sign-In + Apple Sign-In:** Email OTP, Google OAuth, and Sign in with Apple supported.
+- [x] **In-App Account Deletion:** Available in `Settings → Delete Account` (`DELETE /api/v1/users/me`).
+- [x] **Billing Policy Compliance:** Physical SkrachShop goods use M-Pesa Daraja & Card in-app; digital Membership screen syncs status cleanly without non-IAP external checkout links.
+- [x] **Privacy & Terms Screens:** Accessible directly from Login, Sign Up, and Settings.
+- [x] **Permissions Declarations:** Camera, Photo Library, FaceID/Biometrics, and Push Notifications requested contextually.

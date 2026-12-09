@@ -1,5 +1,9 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import {
+  registerDeviceForPushNotifications,
+  unregisterDevicePushToken,
+} from "@/lib/push-notifications";
 import { queryClient } from "@/lib/query-client";
 import type { SessionUser, UserRole } from "@/types/api";
 
@@ -53,8 +57,15 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
     await sessionState.refetch();
   }, [sessionState]);
 
+  useEffect(() => {
+    if (user && user.status === "ACTIVE") {
+      void registerDeviceForPushNotifications();
+    }
+  }, [user?.id, user?.status]);
+
   const signOut = useCallback(async () => {
     try {
+      await unregisterDevicePushToken();
       await authClient.signOut();
     } finally {
       setPreviewRole(null);

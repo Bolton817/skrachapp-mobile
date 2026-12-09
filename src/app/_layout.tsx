@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { Stack, useRouter, useSegments } from "expo-router";
+import * as Notifications from "expo-notifications";
+import { Stack, useRouter, useSegments, type Href } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
@@ -8,8 +9,10 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppSessionProvider, useAppSession } from "@/context/app-session-context";
+import { OperationsPinProvider } from "@/context/operations-pin-context";
 import { ThemeProvider, useAppTheme } from "@/context/theme-context";
 import { setUnauthorizedListener } from "@/lib/api-client";
+import { resolveNotificationRoute } from "@/lib/push-notifications";
 import { queryClient } from "@/lib/query-client";
 
 const logoSource = require("@/assets/images/skrachapp-logo.png");
@@ -36,6 +39,17 @@ function RootNavigator() {
     });
     return () => setUnauthorizedListener(null);
   }, [signOut, router]);
+
+  useEffect(() => {
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = response.notification.request.content.data as
+        | Record<string, unknown>
+        | undefined;
+      const target = resolveNotificationRoute(data);
+      router.push(target as Href);
+    });
+    return () => sub.remove();
+  }, [router]);
 
   useEffect(() => {
     if (isPending) return;
@@ -277,6 +291,36 @@ function RootNavigator() {
           }}
         />
         <Stack.Screen
+          name="ops/chat/index"
+          options={{
+            headerShown: true,
+            title: "Management Chat",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="ops/chat/[userId]"
+          options={{
+            headerShown: true,
+            title: "Staff Conversation",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="ops/moderation"
+          options={{
+            headerShown: true,
+            title: "Quick Moderation",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
           name="search"
           options={{
             headerShown: true,
@@ -338,7 +382,9 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <ThemeProvider>
             <AppSessionProvider>
-              <RootNavigator />
+              <OperationsPinProvider>
+                <RootNavigator />
+              </OperationsPinProvider>
             </AppSessionProvider>
           </ThemeProvider>
         </QueryClientProvider>
