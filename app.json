@@ -38,7 +38,8 @@
             "image": "./assets/images/skrachart-icon.png"
           }
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,
