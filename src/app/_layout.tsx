@@ -97,6 +97,76 @@ function RootNavigator() {
           }}
         />
         <Stack.Screen
+          name="events/index"
+          options={{
+            headerShown: true,
+            title: "All Events",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="events/[id]"
+          options={{
+            headerShown: true,
+            title: "Event Details",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="programs/index"
+          options={{
+            headerShown: true,
+            title: "All Programs",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="programs/[id]"
+          options={{
+            headerShown: true,
+            title: "Program Details",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="workshops/index"
+          options={{
+            headerShown: true,
+            title: "All Workshops",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="workshops/[id]"
+          options={{
+            headerShown: true,
+            title: "Workshop Details",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="artists/[id]"
+          options={{
+            headerShown: true,
+            title: "Artist Profile",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
           name="search"
           options={{
             headerShown: true,
