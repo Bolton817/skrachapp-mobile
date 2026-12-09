@@ -1,0 +1,94 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "Backend API URL baked into the APK"
+        required: true
+        default: "https://app-skrachart.netlify.app"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Installable Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      EXPO_PUBLIC_API_URL: ${{ github.event.inputs.api_url || 'https://app-skrachart.netlify.app' }}
+      NODE_ENV: production
+      CI: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install JavaScript dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Generate native Android project (Expo Prebuild)
+        run: npx expo prebuild --platform android --clean --non-interactive
+
+      - name: Build release APK with Gradle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Locate and verify signed APK
+        id: apk
+        run: |
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "ERROR: Expected APK not found at $APK_PATH"
+            find android/app/build/outputs -maxdepth 4 -type f
+            exit 1
+          fi
+          VERSION_TAG="${GITHUB_REF_NAME:-v1}"
+          OUT_NAME="skrachart-${VERSION_TAG}.apk"
+          cp "$APK_PATH" "$OUT_NAME"
+          ls -lh "$OUT_NAME"
+          echo "filename=$OUT_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: skrachart-android-apk
+          path: ${{ steps.apk.outputs.filename }}
+          retention-days: 30
+
+      - name: Publish GitHub Release (on v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Skrach Art Mobile ${{ github.ref_name }} (Android APK)"
+          body: |
+            Installable Android APK build for **Skrach Art Mobile**.
+
+            - **Backend URL:** `${{ env.EXPO_PUBLIC_API_URL }}`
+            - **How to install on Android:** Download `${{ steps.apk.outputs.filename }}` below, tap the file on your Android phone, and allow "Install unknown apps" if prompted.
+          files: ${{ steps.apk.outputs.filename }}

@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 
-const DEFAULT_API_URL = "https://app.skrachart.co.ke";
+const DEFAULT_API_URL = "https://app-skrachart.netlify.app";
 
 function normalizeBaseUrl(raw?: string | null): string {
   const value = (raw || "").trim();

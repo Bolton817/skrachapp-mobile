@@ -17,13 +17,13 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://app.skrachart.co.ke"
+        "EXPO_PUBLIC_API_URL": "https://app-skrachart.netlify.app"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://app.skrachart.co.ke"
+        "EXPO_PUBLIC_API_URL": "https://app-skrachart.netlify.app"
       }
     }
   },
