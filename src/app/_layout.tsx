@@ -217,6 +217,66 @@ function RootNavigator() {
           }}
         />
         <Stack.Screen
+          name="upload"
+          options={{
+            headerShown: true,
+            title: "Upload Artwork",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="portfolio"
+          options={{
+            headerShown: true,
+            title: "My Portfolio",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="studio/products/index"
+          options={{
+            headerShown: true,
+            title: "My Shop Products",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="studio/products/new"
+          options={{
+            headerShown: true,
+            title: "New Product Listing",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="apply/artist"
+          options={{
+            headerShown: true,
+            title: "Become an Artist",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="wallet"
+          options={{
+            headerShown: true,
+            title: "Artist Wallet",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
           name="search"
           options={{
             headerShown: true,

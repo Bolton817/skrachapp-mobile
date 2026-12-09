@@ -232,6 +232,24 @@ export default function ProfileTabScreen() {
           ) : null}
         </View>
 
+        {role === "USER" ? (
+          <Button
+            title="Apply to Become an Artist"
+            variant="secondary"
+            size="md"
+            fullWidth
+            onPress={() => router.push("/apply/artist")}
+          />
+        ) : role === "ARTIST" ? (
+          <Button
+            title="Open Artist Wallet"
+            variant="outline"
+            size="md"
+            fullWidth
+            onPress={() => router.push("/wallet")}
+          />
+        ) : null}
+
         {/* Synced Engagement History Tabs (Liked / Saved / Shared) */}
         <Card padded={false} style={styles.tabsCard}>
           <View style={[styles.tabBar, { borderBottomColor: colors.border }]}>
