@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "Skrach Art",
+    "slug": "skrachart-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/skrachart-icon.png",
+    "scheme": "skrachart",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "ke.co.skrachart.app",
+      "supportsTablet": true,
+      "usesAppleSignIn": true,
+      "icon": "./assets/images/skrachart-icon.png"
+    },
+    "android": {
+      "package": "ke.co.skrachart.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#FDFBF7",
+        "foregroundImage": "./assets/images/skrachart-icon.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "static",
+      "favicon": "./assets/images/skrachart-icon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FDFBF7",
+          "image": "./assets/images/skrachart-icon.png",
+          "imageWidth": 120,
+          "dark": {
+            "backgroundColor": "#0F0F0F",
+            "image": "./assets/images/skrachart-icon.png"
+          }
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "apiUrl": "https://app.skrachart.co.ke"
+    }
+  }
+}
