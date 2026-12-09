@@ -1,23 +1,77 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { Image } from "expo-image";
+import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
-import { StyleSheet } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { AppSessionProvider } from "@/context/app-session-context";
+import { AppSessionProvider, useAppSession } from "@/context/app-session-context";
 import { ThemeProvider, useAppTheme } from "@/context/theme-context";
+import { setUnauthorizedListener } from "@/lib/api-client";
 import { queryClient } from "@/lib/query-client";
+
+const logoSource = require("@/assets/images/skrachapp-logo.png");
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
+  const router = useRouter();
+  const segments = useSegments();
   const { colors, isDark } = useAppTheme();
+  const { user, isAuthenticated, isPending, signOut } = useAppSession();
 
   useEffect(() => {
-    SplashScreen.hideAsync().catch(() => {});
-  }, []);
+    if (!isPending) {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [isPending]);
+
+  useEffect(() => {
+    setUnauthorizedListener(() => {
+      void signOut().then(() => {
+        router.replace("/(auth)/login");
+      });
+    });
+    return () => setUnauthorizedListener(null);
+  }, [signOut, router]);
+
+  useEffect(() => {
+    if (isPending) return;
+
+    const segmentList = segments as string[];
+    const rootSegment = segmentList[0];
+    const subSegment = segmentList[1];
+    const inAuthGroup = rootSegment === "(auth)";
+    const inLegalGroup = rootSegment === "legal";
+
+    if (isAuthenticated && user?.status === "SUSPENDED") {
+      if (!(inAuthGroup && subSegment === "suspended")) {
+        router.replace("/(auth)/suspended");
+      }
+      return;
+    }
+
+    if (!isAuthenticated && !inAuthGroup && !inLegalGroup) {
+      router.replace("/(auth)/login");
+      return;
+    }
+
+    if (isAuthenticated && inAuthGroup) {
+      router.replace("/(tabs)/home");
+    }
+  }, [isPending, isAuthenticated, user?.status, segments, router]);
+
+  if (isPending) {
+    return (
+      <View style={[styles.splash, { backgroundColor: colors.background }]}>
+        <StatusBar style={isDark ? "light" : "dark"} />
+        <Image source={logoSource} style={styles.splashLogo} contentFit="contain" />
+        <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: 18 }} />
+      </View>
+    );
+  }
 
   return (
     <>
@@ -30,7 +84,18 @@ function RootNavigator() {
         }}
       >
         <Stack.Screen name="index" />
-        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="(auth)" options={{ animation: "fade" }} />
+        <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
+        <Stack.Screen
+          name="profile/personal"
+          options={{
+            headerShown: true,
+            title: "Personal Information",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
         <Stack.Screen
           name="search"
           options={{
@@ -61,6 +126,26 @@ function RootNavigator() {
             headerShadowVisible: false,
           }}
         />
+        <Stack.Screen
+          name="legal/privacy"
+          options={{
+            headerShown: true,
+            title: "Privacy Policy",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="legal/terms"
+          options={{
+            headerShown: true,
+            title: "Terms of Service",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
       </Stack>
     </>
   );
@@ -85,5 +170,14 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  splash: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  splashLogo: {
+    width: 170,
+    height: 48,
   },
 });

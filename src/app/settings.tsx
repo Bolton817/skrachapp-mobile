@@ -1,8 +1,21 @@
-import { Monitor, Moon, Sun } from "lucide-react-native";
-import React from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Card } from "@/components/ui";
+import { useRouter } from "expo-router";
+import {
+  ChevronRight,
+  FileText,
+  LogOut,
+  Monitor,
+  Moon,
+  Shield,
+  Sun,
+  Trash2,
+  User as UserIcon,
+} from "lucide-react-native";
+import React, { useState } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { BottomSheetModal, Button, Card, Input } from "@/components/ui";
+import { useAppSession } from "@/context/app-session-context";
 import { useAppTheme } from "@/context/theme-context";
+import { apiFetch, ApiError } from "@/lib/api-client";
 import { APP_CONFIG } from "@/lib/config";
 import { Radii, Spacing, type ThemeMode } from "@/theme/tokens";
 
@@ -17,7 +30,51 @@ const THEME_OPTIONS: Array<{
 ];
 
 export default function SettingsScreen() {
+  const router = useRouter();
   const { colors, mode, setMode } = useAppTheme();
+  const { user, signOut } = useAppSession();
+
+  const [signingOut, setSigningOut] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePhrase, setDeletePhrase] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await signOut();
+      router.replace("/(auth)/login");
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (deletePhrase.trim().toUpperCase() !== "DELETE") {
+      setDeleteError('Please type "DELETE" to confirm permanent account deletion.');
+      return;
+    }
+
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await apiFetch("/api/v1/users/me", {
+        method: "DELETE",
+        body: { confirmation: "DELETE" },
+      });
+      setDeleteOpen(false);
+      await signOut();
+      Alert.alert("Account Deleted", "Your Skrach Art account has been permanently removed.");
+      router.replace("/(auth)/login");
+    } catch (err) {
+      setDeleteError(
+        err instanceof ApiError ? err.message : "Could not delete account right now."
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <ScrollView
@@ -62,20 +119,119 @@ export default function SettingsScreen() {
         </View>
       </Card>
 
+      <Card padded={false}>
+        <Pressable
+          onPress={() => router.push("/profile/personal")}
+          style={[styles.navRow, { borderBottomColor: colors.border, borderBottomWidth: 1 }]}
+        >
+          <UserIcon size={18} color={colors.foreground} />
+          <Text style={[styles.navRowLabel, { color: colors.foreground }]}>
+            Personal Information
+          </Text>
+          <ChevronRight size={18} color={colors.mutedForeground} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => router.push("/legal/privacy")}
+          style={[styles.navRow, { borderBottomColor: colors.border, borderBottomWidth: 1 }]}
+        >
+          <Shield size={18} color={colors.foreground} />
+          <Text style={[styles.navRowLabel, { color: colors.foreground }]}>
+            Privacy Policy
+          </Text>
+          <ChevronRight size={18} color={colors.mutedForeground} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => router.push("/legal/terms")}
+          style={styles.navRow}
+        >
+          <FileText size={18} color={colors.foreground} />
+          <Text style={[styles.navRowLabel, { color: colors.foreground }]}>
+            Terms of Service
+          </Text>
+          <ChevronRight size={18} color={colors.mutedForeground} />
+        </Pressable>
+      </Card>
+
+      <Card style={styles.dangerCard}>
+        <Button
+          title="Sign Out"
+          variant="outline"
+          fullWidth
+          loading={signingOut}
+          onPress={handleSignOut}
+          leftIcon={<LogOut size={16} color={colors.foreground} />}
+        />
+
+        {user?.role !== "ADMIN" ? (
+          <Button
+            title="Delete Account"
+            variant="destructive"
+            fullWidth
+            onPress={() => {
+              setDeletePhrase("");
+              setDeleteError(null);
+              setDeleteOpen(true);
+            }}
+            leftIcon={<Trash2 size={16} color="#FFFFFF" />}
+          />
+        ) : null}
+      </Card>
+
       <Card>
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
           App Information
         </Text>
         <Text style={[styles.meta, { color: colors.mutedForeground }]}>
-          Version: {APP_CONFIG.appVersion}
+          Signed in: {user?.email || "Not signed in"}
+        </Text>
+        <Text style={[styles.meta, { color: colors.mutedForeground }]}>
+          Version: {APP_CONFIG.appVersion} · Scheme: {APP_CONFIG.scheme}://
         </Text>
         <Text style={[styles.meta, { color: colors.mutedForeground }]}>
           Backend: {APP_CONFIG.apiBaseUrl}
         </Text>
-        <Text style={[styles.meta, { color: colors.mutedForeground }]}>
-          Deep-Link Scheme: {APP_CONFIG.scheme}://
-        </Text>
       </Card>
+
+      <BottomSheetModal
+        visible={deleteOpen}
+        onClose={() => !deleting && setDeleteOpen(false)}
+        title="Delete Account Permanently"
+      >
+        <View style={styles.sheetBody}>
+          <Text style={[styles.sheetDesc, { color: colors.mutedForeground }]}>
+            This permanently deletes your Skrach Art account across both mobile and web,
+            revokes all active sessions, and anonymizes your personal profile data.
+          </Text>
+
+          <Input
+            label='Type "DELETE" to confirm'
+            value={deletePhrase}
+            onChangeText={setDeletePhrase}
+            placeholder="DELETE"
+            autoCapitalize="characters"
+            error={deleteError}
+          />
+
+          <View style={styles.sheetActions}>
+            <Button
+              title="Cancel"
+              variant="outline"
+              onPress={() => setDeleteOpen(false)}
+              disabled={deleting}
+              style={{ flex: 1 }}
+            />
+            <Button
+              title="Permanently Delete"
+              variant="destructive"
+              loading={deleting}
+              onPress={handleConfirmDelete}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </View>
+      </BottomSheetModal>
     </ScrollView>
   );
 }
@@ -84,6 +240,7 @@ const styles = StyleSheet.create({
   container: {
     padding: Spacing.lg,
     gap: Spacing.lg,
+    paddingBottom: 36,
   },
   sectionTitle: {
     fontSize: 16,
@@ -113,8 +270,35 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
   },
+  navRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: 15,
+  },
+  navRowLabel: {
+    flex: 1,
+    fontSize: 14.5,
+    fontWeight: "600",
+  },
+  dangerCard: {
+    gap: 10,
+  },
   meta: {
-    fontSize: 13,
+    fontSize: 12.5,
+    marginTop: 4,
+  },
+  sheetBody: {
+    gap: 14,
+  },
+  sheetDesc: {
+    fontSize: 13.5,
+    lineHeight: 20,
+  },
+  sheetActions: {
+    flexDirection: "row",
+    gap: 10,
     marginTop: 4,
   },
 });
