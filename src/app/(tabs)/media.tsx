@@ -1,10 +1,14 @@
 import { usePathname } from "expo-router";
-import { PlaySquare, Radio, RefreshCw } from "lucide-react-native";
+import { PlaySquare, Radio, RefreshCw, VolumeX } from "lucide-react-native";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Dimensions,
   FlatList,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -37,8 +41,9 @@ function tabToFeedType(tab: MediaTab): "TOP" | "VIDEO" | "IMAGE" | undefined {
 export default function MediaTabScreen() {
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
-  const isTabFocused = pathname === "/media" || pathname === "/(tabs)/media";
+  const isRouteFocused = pathname === "/media" || pathname === "/(tabs)/media";
 
+  const [appIsActive, setAppIsActive] = useState(AppState.currentState === "active");
   const [activeTab, setActiveTab] = useState<MediaTab>("Reels");
   const [viewportHeight, setViewportHeight] = useState(() => Dimensions.get("window").height);
   const [items, setItems] = useState<MediaItemDTO[]>([]);
@@ -47,57 +52,81 @@ export default function MediaTabScreen() {
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  // Unmuted by default for native mobile experience!
   const [isMuted, setIsMuted] = useState(false);
+  const [browserMutedHint, setBrowserMutedHint] = useState(false);
   const [commentMediaId, setCommentMediaId] = useState<string | null>(null);
   const [commentDeltas, setCommentDeltas] = useState<Record<string, number>>({});
 
+  const listRef = useRef<FlatList<MediaItemDTO>>(null);
   const seenIdsRef = useRef<string[]>([]);
+  const itemsLengthRef = useRef(0);
+  itemsLengthRef.current = items.length;
 
-  const loadFeed = useCallback(async (tab: MediaTab, reset: boolean) => {
-    if (tab === "Artists") return;
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (nextState) => {
+      setAppIsActive(nextState === "active");
+    });
+    return () => sub.remove();
+  }, []);
 
-    if (reset) {
-      setLoading(true);
-      seenIdsRef.current = [];
-      setActiveIndex(0);
-    } else {
-      setLoadingMore(true);
-    }
+  const isPlaybackAllowed = isRouteFocused && appIsActive && activeTab !== "Artists";
 
-    try {
-      const feedType = tabToFeedType(tab);
-      const res = await apiFetch<FeedResponse>("/api/v1/media", {
-        method: "POST",
-        body: {
-          type: feedType,
-          cursor: reset ? undefined : cursor,
-          take: 8,
-          seenIds: reset ? [] : seenIdsRef.current.slice(-300),
-        },
-      });
+  const loadFeed = useCallback(
+    async (tab: MediaTab, reset: boolean) => {
+      if (tab === "Artists") return;
 
-      const incoming = Array.isArray(res.data) ? res.data : [];
       if (reset) {
-        setItems(incoming);
-        seenIdsRef.current = incoming.map((m) => m.id);
+        setLoading(true);
+        seenIdsRef.current = [];
+        setActiveIndex(0);
+        setItems([]);
       } else {
-        setItems((prev) => {
-          const existing = new Set(prev.map((m) => m.id));
-          const unique = incoming.filter((m) => !existing.has(m.id));
-          return [...prev, ...unique];
-        });
-        seenIdsRef.current = [...seenIdsRef.current, ...incoming.map((m) => m.id)];
+        setLoadingMore(true);
       }
 
-      setCursor(res.nextCursor ?? null);
-      setIsEnd(Boolean(res.isEnd || !res.nextCursor || incoming.length === 0));
-    } catch {
-      if (reset) setItems([]);
-    } finally {
-      setLoading(false);
-      setLoadingMore(false);
-    }
-  }, [cursor]);
+      try {
+        const feedType = tabToFeedType(tab);
+        const res = await apiFetch<FeedResponse>("/api/v1/media", {
+          method: "POST",
+          body: {
+            type: feedType,
+            cursor: reset ? undefined : feedType === "TOP" ? cursor : undefined,
+            take: 8,
+            seenIds: reset ? [] : seenIdsRef.current.slice(-300),
+          },
+        });
+
+        const incoming = Array.isArray(res.data) ? res.data : [];
+        if (reset) {
+          setItems(incoming);
+          seenIdsRef.current = incoming.map((m) => m.id);
+        } else {
+          setItems((prev) => {
+            const existing = new Set(prev.map((m) => m.id));
+            const unique = incoming.filter((m) => !existing.has(m.id));
+            return [...prev, ...unique];
+          });
+          seenIdsRef.current = [...seenIdsRef.current, ...incoming.map((m) => m.id)];
+        }
+
+        setCursor(res.nextCursor ?? null);
+        // Mirror webapp: non-TOP feeds loop seamlessly once exhausted
+        if (res.isEnd && feedType !== "TOP") {
+          seenIdsRef.current = [];
+          setIsEnd(false);
+        } else {
+          setIsEnd(Boolean(res.isEnd || incoming.length === 0));
+        }
+      } catch {
+        if (reset) setItems([]);
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [cursor]
+  );
 
   useEffect(() => {
     if (activeTab !== "Artists") {
@@ -106,25 +135,57 @@ export default function MediaTabScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
-  const onViewableItemsChanged = useRef(
-    ({ viewableItems }: { viewableItems: Array<{ index?: number | null }> }) => {
-      const first = viewableItems[0];
-      if (first && typeof first.index === "number") {
-        setActiveIndex(first.index);
-      }
-    }
-  ).current;
+  /**
+   * Deterministic scroll-offset active index tracking (works reliably on iOS, Android, AND Web
+   * so switching reels immediately silences the previous video and starts the new one).
+   */
+  const syncIndexFromOffset = useCallback(
+    (offsetY: number) => {
+      if (viewportHeight <= 0 || itemsLengthRef.current === 0) return;
+      const raw = Math.round(offsetY / viewportHeight);
+      const clamped = Math.max(0, Math.min(itemsLengthRef.current - 1, raw));
+      setActiveIndex((prev) => (prev === clamped ? prev : clamped));
+    },
+    [viewportHeight]
+  );
 
-  const viewabilityConfig = useRef({
-    itemVisiblePercentThreshold: 60,
-  }).current;
+  const handleScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      syncIndexFromOffset(e.nativeEvent.contentOffset.y);
+    },
+    [syncIndexFromOffset]
+  );
+
+  const handleAutoplayMutedFallback = useCallback(() => {
+    setIsMuted(true);
+    setBrowserMutedHint(true);
+  }, []);
+
+  const handleToggleMute = useCallback(() => {
+    setIsMuted((prev) => {
+      const next = !prev;
+      if (!next) setBrowserMutedHint(false);
+      return next;
+    });
+  }, []);
+
+  const getItemLayout = useCallback(
+    (_: ArrayLike<MediaItemDTO> | null | undefined, index: number) => ({
+      length: viewportHeight,
+      offset: viewportHeight * index,
+      index,
+    }),
+    [viewportHeight]
+  );
 
   return (
     <View
       style={styles.root}
       onLayout={(e) => {
-        const h = e.nativeEvent.layout.height;
-        if (h > 200) setViewportHeight(h);
+        const h = Math.round(e.nativeEvent.layout.height);
+        if (h > 200 && Math.abs(h - viewportHeight) > 2) {
+          setViewportHeight(h);
+        }
       }}
     >
       {/* Floating Media Hub Top Tabs */}
@@ -149,6 +210,14 @@ export default function MediaTabScreen() {
             );
           })}
         </View>
+
+        {/* Only shown on Web if browser blocked unmuted autoplay before first click */}
+        {Platform.OS === "web" && browserMutedHint && isMuted && activeTab !== "Artists" ? (
+          <Pressable onPress={handleToggleMute} style={styles.unmuteBanner}>
+            <VolumeX size={14} color="#FFFFFF" />
+            <Text style={styles.unmuteBannerText}>Tap to enable sound</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       {activeTab === "Artists" ? (
@@ -170,7 +239,7 @@ export default function MediaTabScreen() {
             {activeTab === "Live" ? "No live streams right now" : `No ${activeTab.toLowerCase()} yet`}
           </Text>
           <Text style={styles.emptySub}>
-            Pull or tap refresh to check for newly approved community artworks.
+            Tap refresh to check for newly approved community artworks.
           </Text>
           <Pressable
             onPress={() => void loadFeed(activeTab, true)}
@@ -182,18 +251,25 @@ export default function MediaTabScreen() {
         </View>
       ) : (
         <FlatList
+          ref={listRef}
           data={items}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => `${activeTab}-${item.id}`}
           pagingEnabled
           showsVerticalScrollIndicator={false}
           snapToInterval={viewportHeight}
           snapToAlignment="start"
           decelerationRate="fast"
+          disableIntervalMomentum
+          getItemLayout={getItemLayout}
+          scrollEventThrottle={16}
+          onScroll={handleScroll}
+          onScrollEndDrag={handleScroll}
+          onMomentumScrollEnd={handleScroll}
           windowSize={3}
+          initialNumToRender={2}
           maxToRenderPerBatch={2}
-          removeClippedSubviews
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfig}
+          removeClippedSubviews={Platform.OS !== "web"}
+          extraData={`${activeIndex}:${isPlaybackAllowed}:${isMuted}`}
           onEndReachedThreshold={0.4}
           onEndReached={() => {
             if (!isEnd && !loadingMore && !loading) {
@@ -207,17 +283,29 @@ export default function MediaTabScreen() {
               </View>
             ) : undefined
           }
-          renderItem={({ item, index }) => (
-            <ReelCard
-              item={item}
-              height={viewportHeight}
-              isActive={isTabFocused && index === activeIndex}
-              isMuted={isMuted}
-              onToggleMute={() => setIsMuted((prev) => !prev)}
-              onOpenComments={(id) => setCommentMediaId(id)}
-              commentDelta={commentDeltas[item.id] ?? 0}
-            />
-          )}
+          renderItem={({ item, index }) => {
+            const isCurrent = isPlaybackAllowed && index === activeIndex;
+            // Mount player only for current slide (and ±1 on native for instant swipe, strictly current on web)
+            const shouldMountPlayer =
+              isPlaybackAllowed &&
+              (Platform.OS === "web"
+                ? index === activeIndex
+                : Math.abs(index - activeIndex) <= 1);
+
+            return (
+              <ReelCard
+                item={item}
+                height={viewportHeight}
+                isActive={isCurrent}
+                shouldMountPlayer={shouldMountPlayer}
+                isMuted={isMuted}
+                onToggleMute={handleToggleMute}
+                onAutoplayMutedFallback={handleAutoplayMutedFallback}
+                onOpenComments={(id) => setCommentMediaId(id)}
+                commentDelta={commentDeltas[item.id] ?? 0}
+              />
+            );
+          }}
         />
       )}
 
@@ -245,6 +333,7 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 40,
     alignItems: "center",
+    gap: 8,
   },
   topTabs: {
     flexDirection: "row",
@@ -275,6 +364,20 @@ const styles = StyleSheet.create({
     width: "100%",
     backgroundColor: "#FFFFFF",
     borderRadius: 2,
+  },
+  unmuteBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(224, 90, 54, 0.92)",
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  unmuteBannerText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "700",
   },
   centered: {
     flex: 1,

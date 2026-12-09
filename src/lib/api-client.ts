@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { authClient } from "@/lib/auth-client";
 import { APP_CONFIG } from "@/lib/config";
 
@@ -48,8 +49,15 @@ export async function apiFetch<T>(
     ...options.headers,
   };
 
-  if (!options.skipAuth) {
-    const cookie = await authClient.getCookie();
+  const isWeb = Platform.OS === "web";
+
+  if (!options.skipAuth && !isWeb) {
+    const clientWithCookie = authClient as typeof authClient & {
+      getCookie?: () => Promise<string> | string;
+    };
+    const cookie = clientWithCookie.getCookie
+      ? await clientWithCookie.getCookie()
+      : "";
     if (cookie) {
       headers.Cookie = cookie;
     }
@@ -59,8 +67,8 @@ export async function apiFetch<T>(
     method: options.method ?? "GET",
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    // Better Auth Expo recommends omitting browser/native auto-cookies when sending manual Cookie header
-    credentials: "omit",
+    // Web preview uses browser cookies (credentials: include); native sends manual SecureStore Cookie header
+    credentials: isWeb ? "include" : "omit",
     signal: options.signal,
   });
 

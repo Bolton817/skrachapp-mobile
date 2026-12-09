@@ -15,8 +15,16 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react-native";
-import React, { useEffect, useRef, useState } from "react";
-import { Pressable, Share, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -28,7 +36,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/ui";
 import { apiFetch } from "@/lib/api-client";
 import { APP_CONFIG } from "@/lib/config";
-import { optimizeImageUrl } from "@/lib/media-url";
+import { getVideoPosterUrl, optimizeImageUrl } from "@/lib/media-url";
 import { BrandColors } from "@/theme/tokens";
 import type { MediaItemDTO } from "@/types/api";
 
@@ -36,8 +44,11 @@ export interface ReelCardProps {
   item: MediaItemDTO;
   height: number;
   isActive: boolean;
+  /** True only for slides within ±1 of activeIndex to prevent decoder & audio leaks */
+  shouldMountPlayer: boolean;
   isMuted: boolean;
   onToggleMute: () => void;
+  onAutoplayMutedFallback?: () => void;
   onOpenComments: (mediaId: string) => void;
   commentDelta?: number;
 }
@@ -49,31 +60,71 @@ function formatCount(n?: number): string {
   return String(val);
 }
 
+/**
+ * Native iOS / Android hardware-accelerated player (expo-video).
+ * Hard-mutes and resets to 0 whenever inactive so audio can never bleed across slides.
+ */
 function NativeReelVideo({
   uri,
+  isActive,
   shouldPlay,
   isMuted,
+  onReady,
 }: {
   uri: string;
+  isActive: boolean;
   shouldPlay: boolean;
   isMuted: boolean;
+  onReady: () => void;
 }) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = true;
-    p.muted = isMuted;
+    p.muted = !isActive || isMuted;
   });
 
   useEffect(() => {
-    player.muted = isMuted;
-  }, [player, isMuted]);
+    // Only the active visible reel is ever permitted to output audio
+    player.muted = !isActive || isMuted;
+  }, [player, isActive, isMuted]);
 
   useEffect(() => {
-    if (shouldPlay) {
+    const sub = player.addListener("statusChange", ({ status }) => {
+      if (status === "readyToPlay") {
+        onReady();
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [player, onReady]);
+
+  useEffect(() => {
+    if (shouldPlay && isActive) {
+      player.muted = isMuted;
       player.play();
     } else {
       player.pause();
+      player.muted = true;
+      if (!isActive) {
+        try {
+          player.currentTime = 0;
+        } catch {
+          // Ignore seek errors while unloading
+        }
+      }
     }
-  }, [player, shouldPlay]);
+  }, [player, isActive, shouldPlay, isMuted]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        player.pause();
+        player.muted = true;
+      } catch {
+        // Player already released by useVideoPlayer cleanup
+      }
+    };
+  }, [player]);
 
   return (
     <VideoView
@@ -85,12 +136,123 @@ function NativeReelVideo({
   );
 }
 
+/**
+ * Hardened HTML5 <video> player for Expo Web preview, mirroring
+ * webapp/src/components/reels/reel-player.tsx (deterministic pause + mute + src release
+ * on slide change/unmount, plus unmuted-first autoplay with graceful browser fallback).
+ */
+function WebReelVideo({
+  uri,
+  poster,
+  isActive,
+  shouldPlay,
+  isMuted,
+  onReady,
+  onAutoplayMutedFallback,
+}: {
+  uri: string;
+  poster?: string | null;
+  isActive: boolean;
+  shouldPlay: boolean;
+  isMuted: boolean;
+  onReady: () => void;
+  onAutoplayMutedFallback?: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const attemptIdRef = useRef(0);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = !isActive || isMuted;
+  }, [isActive, isMuted]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const attemptId = ++attemptIdRef.current;
+
+    if (isActive && shouldPlay) {
+      video.muted = isMuted;
+      const playPromise = video.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(async (err: unknown) => {
+          if (attemptId !== attemptIdRef.current) return;
+          const errName = (err as { name?: string })?.name;
+          if (errName === "AbortError") return;
+
+          // Browser blocked unmuted autoplay before first user gesture: rescue muted
+          if (!video.muted) {
+            video.muted = true;
+            onAutoplayMutedFallback?.();
+            try {
+              await video.play();
+            } catch {
+              // Ignore secondary abort
+            }
+          }
+        });
+      }
+    } else {
+      video.pause();
+      video.muted = true;
+      if (!isActive) {
+        try {
+          video.currentTime = 0;
+        } catch {
+          // Ignore seek errors before metadata loads
+        }
+      }
+    }
+  }, [isActive, shouldPlay, isMuted, onAutoplayMutedFallback]);
+
+  // Deterministically release video decoder & audio pipeline on unmount (exact webapp pattern)
+  useEffect(() => {
+    const video = videoRef.current;
+    return () => {
+      attemptIdRef.current += 1;
+      if (video) {
+        video.pause();
+        video.muted = true;
+        video.removeAttribute("src");
+        if (typeof video.load === "function") {
+          video.load();
+        }
+      }
+    };
+  }, []);
+
+  return React.createElement("video", {
+    ref: videoRef,
+    src: uri,
+    poster: poster || undefined,
+    loop: true,
+    playsInline: true,
+    muted: !isActive || isMuted,
+    preload: isActive ? "auto" : "metadata",
+    onCanPlay: onReady,
+    onPlaying: onReady,
+    style: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      width: "100%",
+      height: "100%",
+      objectFit: "cover",
+      backgroundColor: "#000000",
+    },
+  });
+}
+
 export function ReelCard({
   item,
   height,
   isActive,
+  shouldMountPlayer,
   isMuted,
   onToggleMute,
+  onAutoplayMutedFallback,
   onOpenComments,
   commentDelta = 0,
 }: ReelCardProps) {
@@ -100,6 +262,7 @@ export function ReelCard({
 
   const isVideo = item.type === "VIDEO";
   const [userPaused, setUserPaused] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
   const [liked, setLiked] = useState(false);
   const [saved, setSaved] = useState(false);
   const [likesCount, setLikesCount] = useState(item.likes ?? 0);
@@ -113,11 +276,28 @@ export function ReelCard({
   const heartScale = useSharedValue(0);
   const heartOpacity = useSharedValue(0);
 
+  const posterUrl = useMemo(
+    () => (isVideo ? getVideoPosterUrl(item.mediaUrl, 720) : optimizeImageUrl(item.mediaUrl, { width: 1080 })),
+    [isVideo, item.mediaUrl]
+  );
+
   useEffect(() => {
     if (!isActive) {
       setUserPaused(false);
     }
   }, [isActive]);
+
+  useEffect(() => {
+    if (!shouldMountPlayer) {
+      setVideoReady(false);
+    }
+  }, [shouldMountPlayer]);
+
+  useEffect(() => {
+    return () => {
+      if (singleTapTimer.current) clearTimeout(singleTapTimer.current);
+    };
+  }, []);
 
   const heartAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: heartScale.value }],
@@ -240,21 +420,46 @@ export function ReelCard({
   return (
     <View style={[styles.container, { height }]}>
       <Pressable onPress={handleMediaTap} style={StyleSheet.absoluteFill}>
-        {isVideo ? (
-          <NativeReelVideo
-            uri={item.mediaUrl}
-            shouldPlay={isActive && !userPaused}
-            isMuted={isMuted}
-          />
-        ) : (
+        {/* Poster / Image Base Layer (zero black flash while video buffers or offscreen) */}
+        {posterUrl ? (
           <Image
-            source={{ uri: optimizeImageUrl(item.mediaUrl, { width: 1080 }) ?? item.mediaUrl }}
+            source={{ uri: posterUrl }}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
-            transition={200}
+            transition={150}
           />
-        )}
+        ) : null}
+
+        {/* Video Layer mounted ONLY inside ±1 slide window */}
+        {isVideo && shouldMountPlayer ? (
+          Platform.OS === "web" ? (
+            <WebReelVideo
+              uri={item.mediaUrl}
+              poster={posterUrl}
+              isActive={isActive}
+              shouldPlay={isActive && !userPaused}
+              isMuted={isMuted}
+              onReady={() => setVideoReady(true)}
+              onAutoplayMutedFallback={onAutoplayMutedFallback}
+            />
+          ) : (
+            <NativeReelVideo
+              uri={item.mediaUrl}
+              isActive={isActive}
+              shouldPlay={isActive && !userPaused}
+              isMuted={isMuted}
+              onReady={() => setVideoReady(true)}
+            />
+          )
+        ) : null}
       </Pressable>
+
+      {/* Subtle buffering spinner only on the active reel before first frame */}
+      {isVideo && isActive && !videoReady && !userPaused ? (
+        <View pointerEvents="none" style={styles.bufferIndicator}>
+          <ActivityIndicator size="small" color="#FFFFFF" />
+        </View>
+      ) : null}
 
       {/* Top & bottom scrim gradients for legibility */}
       <LinearGradient
@@ -325,7 +530,11 @@ export function ReelCard({
         </Pressable>
 
         {isVideo ? (
-          <Pressable onPress={onToggleMute} style={styles.muteBtn}>
+          <Pressable
+            accessibilityLabel={isMuted ? "Unmute video" : "Mute video"}
+            onPress={onToggleMute}
+            style={styles.muteBtn}
+          >
             {isMuted ? (
               <VolumeX size={19} color="#FFFFFF" />
             ) : (
@@ -377,10 +586,23 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     position: "relative",
   },
+  bufferIndicator: {
+    position: "absolute",
+    top: "47%",
+    alignSelf: "center",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 15,
+  },
   centerBurst: {
     position: "absolute",
     top: "42%",
     alignSelf: "center",
+    zIndex: 25,
   },
   playIndicator: {
     position: "absolute",
@@ -392,6 +614,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.48)",
     alignItems: "center",
     justifyContent: "center",
+    zIndex: 25,
   },
   rightRail: {
     position: "absolute",
