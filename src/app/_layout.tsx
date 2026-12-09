@@ -167,6 +167,56 @@ function RootNavigator() {
           }}
         />
         <Stack.Screen
+          name="shop/[slug]"
+          options={{
+            headerShown: true,
+            title: "Product Details",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="shop/cart"
+          options={{
+            headerShown: true,
+            title: "Shopping Cart",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="checkout/[id]"
+          options={{
+            headerShown: true,
+            title: "Checkout",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="orders/index"
+          options={{
+            headerShown: true,
+            title: "My Orders",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="subscribe"
+          options={{
+            headerShown: true,
+            title: "Membership",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
           name="search"
           options={{
             headerShown: true,

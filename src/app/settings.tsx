@@ -1,10 +1,12 @@
 import { useRouter } from "expo-router";
 import {
   ChevronRight,
+  Crown,
   FileText,
   LogOut,
   Monitor,
   Moon,
+  Package,
   Shield,
   Sun,
   Trash2,
@@ -127,6 +129,28 @@ export default function SettingsScreen() {
           <UserIcon size={18} color={colors.foreground} />
           <Text style={[styles.navRowLabel, { color: colors.foreground }]}>
             Personal Information
+          </Text>
+          <ChevronRight size={18} color={colors.mutedForeground} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => router.push("/orders")}
+          style={[styles.navRow, { borderBottomColor: colors.border, borderBottomWidth: 1 }]}
+        >
+          <Package size={18} color={colors.foreground} />
+          <Text style={[styles.navRowLabel, { color: colors.foreground }]}>
+            My Orders
+          </Text>
+          <ChevronRight size={18} color={colors.mutedForeground} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => router.push("/subscribe")}
+          style={[styles.navRow, { borderBottomColor: colors.border, borderBottomWidth: 1 }]}
+        >
+          <Crown size={18} color={colors.gold} />
+          <Text style={[styles.navRowLabel, { color: colors.foreground }]}>
+            Membership Status
           </Text>
           <ChevronRight size={18} color={colors.mutedForeground} />
         </Pressable>

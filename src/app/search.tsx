@@ -133,7 +133,7 @@ export default function SearchScreen() {
               {data.products.map((product) => (
                 <Pressable
                   key={product.id}
-                  onPress={() => router.navigate("/(tabs)/shop")}
+                  onPress={() => router.push(`/shop/${product.slug}`)}
                   style={styles.row}
                 >
                   <Image

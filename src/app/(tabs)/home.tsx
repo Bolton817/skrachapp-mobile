@@ -424,7 +424,7 @@ export default function HomeTabScreen() {
             {featuredProducts.map((product) => (
               <Pressable
                 key={product.id}
-                onPress={() => router.navigate("/(tabs)/shop")}
+                onPress={() => router.push(`/shop/${product.slug}`)}
                 style={[
                   styles.productCard,
                   { backgroundColor: colors.card, borderColor: colors.border },
