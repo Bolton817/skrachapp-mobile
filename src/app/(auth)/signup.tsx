@@ -9,6 +9,11 @@ import { useAppSession } from "@/context/app-session-context";
 import { useAppTheme } from "@/context/theme-context";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
+import {
+  buildVerifyRouteParams,
+  clearPendingOtp,
+  savePendingOtp,
+} from "@/lib/pending-otp-storage";
 import { Radii } from "@/theme/tokens";
 import type { MobileConfigDTO } from "@/types/api";
 
@@ -69,13 +74,15 @@ export default function SignupScreen() {
         return;
       }
 
+      const pending = await savePendingOtp({
+        email: cleanEmail,
+        name: cleanName,
+        newsletter,
+      });
+
       router.push({
         pathname: "/(auth)/verify",
-        params: {
-          email: cleanEmail,
-          name: cleanName,
-          newsletter: newsletter ? "true" : "false",
-        },
+        params: buildVerifyRouteParams(pending),
       });
     } catch (err) {
       if (err instanceof ApiError) {
@@ -99,6 +106,7 @@ export default function SignupScreen() {
       if (result?.error) {
         setError(result.error.message || `Failed to sign up with ${provider}.`);
       } else {
+        await clearPendingOtp();
         await refreshSession();
       }
     } catch {

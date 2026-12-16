@@ -4,26 +4,26 @@
     "slug": "skrachart-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/skrachart-icon.png",
+    "icon": "./assets/images/site_icon.png",
     "scheme": "skrachart",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "ke.co.skrachart.app",
       "supportsTablet": true,
       "usesAppleSignIn": true,
-      "icon": "./assets/images/skrachart-icon.png"
+      "icon": "./assets/images/site_icon.png"
     },
     "android": {
       "package": "ke.co.skrachart.app",
       "adaptiveIcon": {
         "backgroundColor": "#FDFBF7",
-        "foregroundImage": "./assets/images/skrachart-icon.png"
+        "foregroundImage": "./assets/images/site_icon.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/skrachart-icon.png"
+      "favicon": "./assets/images/site_icon.png"
     },
     "plugins": [
       "expo-router",
@@ -31,11 +31,11 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#FDFBF7",
-          "image": "./assets/images/skrachart-icon.png",
-          "imageWidth": 120,
+          "image": "./assets/images/logo_bright_bg.png",
+          "imageWidth": 180,
           "dark": {
             "backgroundColor": "#0F0F0F",
-            "image": "./assets/images/skrachart-icon.png"
+            "image": "./assets/images/logo_dark_bg.png"
           }
         }
       ],

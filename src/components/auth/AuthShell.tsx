@@ -1,20 +1,23 @@
 import { BlurView } from "expo-blur";
+import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import { Moon, Sun } from "lucide-react-native";
 import React from "react";
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { useAppTheme } from "@/context/theme-context";
+import { useAuthBackground } from "@/lib/auth-backgrounds";
 import { BrandColors, Radii, Spacing } from "@/theme/tokens";
-
-const logoSource = require("@/assets/images/skrachapp-logo.png");
 
 export interface AuthShellProps {
   title: string;
@@ -24,48 +27,69 @@ export interface AuthShellProps {
 }
 
 /**
- * Glassmorphic authentication shell mirroring webapp/src/components/auth/auth-shell.tsx.
+ * Glassmorphic authentication shell mirroring webapp/src/components/auth/auth-shell.tsx
+ * with a rotating full-bleed background image from assets/images/background (1.jpg–6.jpg).
  */
 export function AuthShell({ title, subtitle, children, footer }: AuthShellProps) {
   const insets = useSafeAreaInsets();
-  const { colors, isDark } = useAppTheme();
+  const { colors, isDark, toggleTheme } = useAppTheme();
+  const background = useAuthBackground();
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
-      <LinearGradient
-        colors={
-          isDark
-            ? ["#0F0F0F", "#1D1310", "#0E1D1B"]
-            : ["#FDFBF7", "#FCEAE4", "#E6F4F2"]
-        }
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
+    <View style={styles.root}>
+      {/* Full-bleed Rotating Artwork Background */}
+      <View pointerEvents="none" style={styles.bgContainer}>
+        {background ? (
+          <Image
+            source={background.source}
+            contentFit="cover"
+            contentPosition="center"
+            transition={550}
+            style={styles.bgImage}
+            accessibilityLabel="Skrach Art creative studio backdrop"
+          />
+        ) : null}
 
-      {/* Ambient brand glow orbs */}
-      <View
-        pointerEvents="none"
+        {/* Atmospheric Scrim + Vignette matching webapp */}
+        <LinearGradient
+          colors={
+            isDark
+              ? ["rgba(0, 0, 0, 0.65)", "rgba(0, 0, 0, 0.50)", "rgba(0, 0, 0, 0.80)"]
+              : ["rgba(0, 0, 0, 0.45)", "rgba(0, 0, 0, 0.30)", "rgba(0, 0, 0, 0.65)"]
+          }
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      </View>
+
+      {/* Top-Right Theme Toggle matching webapp */}
+      <Pressable
+        onPress={() => {
+          Haptics.selectionAsync().catch(() => {});
+          toggleTheme();
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={isDark ? "Switch to light mode" : "Switch to dark mode"}
         style={[
-          styles.orbTop,
+          styles.themeToggle,
           {
+            top: Math.max(16, insets.top + 10),
             backgroundColor: isDark
-              ? "rgba(224, 90, 54, 0.22)"
-              : "rgba(224, 90, 54, 0.16)",
+              ? "rgba(0, 0, 0, 0.52)"
+              : "rgba(255, 255, 255, 0.72)",
+            borderColor: isDark
+              ? "rgba(255, 255, 255, 0.22)"
+              : "rgba(255, 255, 255, 0.5)",
           },
         ]}
-      />
-      <View
-        pointerEvents="none"
-        style={[
-          styles.orbBottom,
-          {
-            backgroundColor: isDark
-              ? "rgba(42, 157, 143, 0.20)"
-              : "rgba(42, 157, 143, 0.14)",
-          },
-        ]}
-      />
+      >
+        {isDark ? (
+          <Sun size={18} color="#FFFFFF" />
+        ) : (
+          <Moon size={18} color={BrandColors.pitchDark} />
+        )}
+      </Pressable>
 
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -75,7 +99,7 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
           contentContainerStyle={[
             styles.scrollContent,
             {
-              paddingTop: Math.max(Spacing["2xl"], insets.top + 20),
+              paddingTop: Math.max(Spacing["2xl"] + 24, insets.top + 54),
               paddingBottom: Math.max(Spacing["2xl"], insets.bottom + 24),
             },
           ]}
@@ -87,24 +111,30 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
               styles.card,
               {
                 backgroundColor: isDark
-                  ? "rgba(26, 26, 26, 0.78)"
-                  : "rgba(255, 255, 255, 0.84)",
+                  ? "rgba(10, 10, 10, 0.58)"
+                  : "rgba(255, 255, 255, 0.76)",
                 borderColor: isDark
-                  ? "rgba(255, 255, 255, 0.12)"
-                  : "rgba(0, 0, 0, 0.08)",
+                  ? "rgba(255, 255, 255, 0.16)"
+                  : "rgba(255, 255, 255, 0.5)",
               },
+              Platform.OS === "web"
+                ? ({
+                    backdropFilter: "blur(24px) saturate(150%)",
+                    WebkitBackdropFilter: "blur(24px) saturate(150%)",
+                  } as unknown as object)
+                : null,
             ]}
           >
             {Platform.OS !== "web" ? (
               <BlurView
-                intensity={isDark ? 35 : 55}
+                intensity={isDark ? 45 : 65}
                 tint={isDark ? "dark" : "light"}
                 style={[StyleSheet.absoluteFill, styles.blurClip]}
               />
             ) : null}
 
             <View style={styles.logoWrap}>
-              <Image source={logoSource} style={styles.logo} contentFit="contain" />
+              <BrandLogo width={164} height={48} />
             </View>
 
             <View style={styles.header}>
@@ -119,7 +149,23 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
             <View style={styles.body}>{children}</View>
           </View>
 
-          {footer ? <View style={styles.footer}>{footer}</View> : null}
+          {footer ? (
+            <View
+              style={[
+                styles.footerPill,
+                {
+                  backgroundColor: isDark
+                    ? "rgba(10, 10, 10, 0.62)"
+                    : "rgba(255, 255, 255, 0.82)",
+                  borderColor: isDark
+                    ? "rgba(255, 255, 255, 0.16)"
+                    : "rgba(255, 255, 255, 0.5)",
+                },
+              ]}
+            >
+              {footer}
+            </View>
+          ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -129,25 +175,38 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    backgroundColor: "#0A0A0A",
   },
   flex: {
     flex: 1,
   },
-  orbTop: {
+  bgContainer: {
     position: "absolute",
-    top: -80,
-    right: -60,
-    width: 240,
-    height: 240,
-    borderRadius: 120,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    overflow: "hidden",
+    backgroundColor: "#0A0A0A",
   },
-  orbBottom: {
+  bgImage: {
     position: "absolute",
-    bottom: -90,
-    left: -70,
-    width: 260,
-    height: 260,
-    borderRadius: 130,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    transform: [{ scale: 1.02 }],
+  },
+  themeToggle: {
+    position: "absolute",
+    right: 18,
+    zIndex: 20,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   scrollContent: {
     flexGrow: 1,
@@ -163,22 +222,17 @@ const styles = StyleSheet.create({
     padding: Spacing.xl,
     overflow: "hidden",
     shadowColor: BrandColors.pitchDark,
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.16,
-    shadowRadius: 28,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.42,
+    shadowRadius: 32,
+    elevation: 10,
   },
   blurClip: {
     borderRadius: Radii["2xl"],
-    overflow: "hidden",
   },
   logoWrap: {
     alignItems: "center",
     marginBottom: 14,
-  },
-  logo: {
-    width: 156,
-    height: 44,
   },
   header: {
     alignItems: "center",
@@ -199,8 +253,12 @@ const styles = StyleSheet.create({
   body: {
     gap: 14,
   },
-  footer: {
-    marginTop: 18,
-    alignItems: "center",
+  footerPill: {
+    marginTop: 16,
+    alignSelf: "center",
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: Radii.full,
+    borderWidth: 1,
   },
 });

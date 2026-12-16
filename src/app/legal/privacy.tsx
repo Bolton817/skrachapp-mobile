@@ -26,7 +26,7 @@ export default function PrivacyPolicyScreen() {
         </Text>
         <Text style={[styles.paragraph, { color: colors.mutedForeground }]}>
           Signing in on mobile connects to the same encrypted Skrach Art backend as
-          app.skrachart.co.ke so your profile, likes, saves, cart, orders, and creator
+          skrachapp.co.ke so your profile, likes, saves, cart, orders, and creator
           portfolio stay synchronized.
         </Text>
         <Text style={[styles.subHeading, { color: colors.foreground }]}>

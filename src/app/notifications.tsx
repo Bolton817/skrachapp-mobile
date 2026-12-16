@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter, type Href } from "expo-router";
 import { Bell, CheckCheck } from "lucide-react-native";
 import React from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Button, EmptyState, Skeleton } from "@/components/ui";
 import { useAppTheme } from "@/context/theme-context";
 import { apiFetch } from "@/lib/api-client";
+import { resolveNotificationRoute } from "@/lib/push-notifications";
 import { Radii, Spacing } from "@/theme/tokens";
 import type { NotificationItemDTO } from "@/types/api";
 
@@ -20,6 +22,7 @@ function formatRelativeTime(iso: string): string {
 }
 
 export default function NotificationsScreen() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const { colors } = useAppTheme();
 
@@ -100,6 +103,13 @@ export default function NotificationsScreen() {
               key={notif.id}
               onPress={() => {
                 if (!notif.isRead) markReadMutation.mutate(notif.id);
+                const target = resolveNotificationRoute({
+                  type: notif.type,
+                  relatedEntityId: notif.relatedEntityId ?? undefined,
+                });
+                if (target && target !== "/notifications") {
+                  router.push(target as Href);
+                }
               }}
               style={[
                 styles.item,

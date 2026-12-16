@@ -1,19 +1,26 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useRouter } from "expo-router";
+import { Link, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Mail } from "lucide-react-native";
-import React, { useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { AppState, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Button, Input } from "@/components/ui";
 import { useAppSession } from "@/context/app-session-context";
 import { useAppTheme } from "@/context/theme-context";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
+import {
+  buildVerifyRouteParams,
+  clearPendingOtp,
+  loadPendingOtp,
+  savePendingOtp,
+} from "@/lib/pending-otp-storage";
 import { Radii } from "@/theme/tokens";
 import type { MobileConfigDTO } from "@/types/api";
 
 export default function LoginScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ expired?: string }>();
   const { colors } = useAppTheme();
   const { refreshSession } = useAppSession();
 
@@ -21,6 +28,43 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [socialLoading, setSocialLoading] = useState<"google" | "apple" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (params.expired === "1") {
+      setNotice("Your verification code expired. Please request a new one.");
+    }
+  }, [params.expired]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+
+      const restorePendingOtpIfValid = async () => {
+        const pending = await loadPendingOtp();
+        if (!active || !pending) return;
+
+        setEmail(pending.email);
+        router.replace({
+          pathname: "/(auth)/verify",
+          params: buildVerifyRouteParams(pending),
+        });
+      };
+
+      void restorePendingOtpIfValid();
+
+      const appStateSub = AppState.addEventListener("change", (nextState) => {
+        if (nextState === "active") {
+          void restorePendingOtpIfValid();
+        }
+      });
+
+      return () => {
+        active = false;
+        appStateSub.remove();
+      };
+    }, [router])
+  );
 
   const configQuery = useQuery({
     queryKey: ["mobile", "config"],
@@ -36,6 +80,7 @@ export default function LoginScreen() {
 
     setLoading(true);
     setError(null);
+    setNotice(null);
 
     try {
       const check = await apiFetch<{ exists: boolean }>("/api/v1/auth/check-email", {
@@ -61,9 +106,11 @@ export default function LoginScreen() {
         return;
       }
 
+      const pending = await savePendingOtp({ email: cleanEmail });
+
       router.push({
         pathname: "/(auth)/verify",
-        params: { email: cleanEmail },
+        params: buildVerifyRouteParams(pending),
       });
     } catch (err) {
       if (err instanceof ApiError) {
@@ -87,6 +134,7 @@ export default function LoginScreen() {
       if (result?.error) {
         setError(result.error.message || `Failed to sign in with ${provider}.`);
       } else {
+        await clearPendingOtp();
         await refreshSession();
       }
     } catch {
@@ -129,6 +177,12 @@ export default function LoginScreen() {
         onSubmitEditing={handleEmailSubmit}
         leftSlot={<Mail size={17} color={colors.mutedForeground} />}
       />
+
+      {notice ? (
+        <View style={[styles.errorBox, { backgroundColor: colors.muted }]}>
+          <Text style={[styles.errorText, { color: colors.foreground }]}>{notice}</Text>
+        </View>
+      ) : null}
 
       {error ? (
         <View style={[styles.errorBox, { backgroundColor: colors.destructiveSoft }]}>

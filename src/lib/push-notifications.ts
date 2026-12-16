@@ -90,11 +90,20 @@ export async function unregisterDevicePushToken(): Promise<void> {
 
 export function resolveNotificationRoute(data?: Record<string, unknown>): string {
   const type = typeof data?.type === "string" ? data.type.toUpperCase() : "";
-  if (type.includes("ORDER") || type.includes("PAYMENT")) return "/orders";
-  if (type.includes("NEW_ARTIST_APPLICATION")) return "/ops/moderation";
+  const relatedEntityId =
+    typeof data?.relatedEntityId === "string" ? data.relatedEntityId.trim() : "";
+
+  if (type.includes("NEW_MESSAGE") || type.includes("CHAT") || type.includes("MESSAGE")) {
+    return relatedEntityId
+      ? `/ops/chat/${encodeURIComponent(relatedEntityId)}`
+      : "/ops/chat";
+  }
+  if (type.includes("PIN_RESET")) return "/ops/assignments";
+  if (type.includes("SHOP_PRODUCT")) return "/ops/products";
+  if (type.includes("NEW_ARTIST_APPLICATION")) return "/ops/artist-applications";
   if (type.includes("ARTIST_APPLICATION")) return "/apply/artist";
+  if (type.includes("ORDER") || type.includes("PAYMENT")) return "/orders";
   if (type.includes("TASK")) return "/(tabs)/ops";
-  if (type.includes("CHAT") || type.includes("MESSAGE")) return "/ops/chat";
   if (type.includes("ARTWORK") || type.includes("MEDIA") || type.includes("MODERATION")) {
     return "/portfolio";
   }

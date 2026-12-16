@@ -1,18 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
-import * as WebBrowser from "expo-web-browser";
-import { useRouter } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
+import { useRouter, type Href } from "expo-router";
 import {
-  CheckSquare,
-  ExternalLink,
+  ArrowRight,
   Lock,
-  MessageSquare,
+  PackageCheck,
+  Settings2,
   ShieldAlert,
-  ShieldCheck,
 } from "lucide-react-native";
 import React from "react";
 import {
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -21,77 +19,49 @@ import {
   View,
 } from "react-native";
 import { OperationsPinGuard } from "@/components/operations/OperationsPinGuard";
-import { Badge, Button, Card, EmptyState, Skeleton, type BadgeVariant } from "@/components/ui";
+import { Button, EmptyState } from "@/components/ui";
 import { useAppSession } from "@/context/app-session-context";
 import { useOperationsPin } from "@/context/operations-pin-context";
 import { useAppTheme } from "@/context/theme-context";
-import { apiFetch, ApiError } from "@/lib/api-client";
-import { APP_CONFIG } from "@/lib/config";
-import { formatShortDate } from "@/lib/media-url";
-import { Radii, Spacing } from "@/theme/tokens";
+import { apiFetch } from "@/lib/api-client";
+import { OPERATIONS_MODULES } from "@/lib/operations-modules";
+import { BrandColors, Radii, Spacing } from "@/theme/tokens";
 
-interface StaffTaskDTO {
-  id: string;
-  title: string;
-  description: string | null;
-  category: string | null;
-  priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
-  status: "ASSIGNED" | "IN_PROGRESS" | "COMPLETED";
-  dueDate: string | null;
-}
-
-interface ChatSummaryResponse {
-  totalUnreadCount: number;
-}
-
-function priorityVariant(priority: string): BadgeVariant {
-  if (priority === "URGENT") return "destructive";
-  if (priority === "HIGH") return "warning";
-  if (priority === "MEDIUM") return "primary";
-  return "outline";
-}
-
-function nextStatus(status: StaffTaskDTO["status"]): StaffTaskDTO["status"] {
-  if (status === "ASSIGNED") return "IN_PROGRESS";
-  if (status === "IN_PROGRESS") return "COMPLETED";
-  return "ASSIGNED";
+interface PendingProductsCountResponse {
+  counts?: {
+    PENDING?: number;
+  };
 }
 
 function OpsHubContent() {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const { colors } = useAppTheme();
   const { role } = useAppSession();
-  const { lock } = useOperationsPin();
+  const { permissions, lock, refreshStatus } = useOperationsPin();
 
-  const tasksQuery = useQuery({
-    queryKey: ["ops", "tasks"],
-    queryFn: () => apiFetch<{ tasks: StaffTaskDTO[] }>("/api/v1/management/tasks"),
+  const canReviewProducts = role === "ADMIN" || permissions.includes("SHOP_PRODUCTS");
+
+  const pendingProductsQuery = useQuery({
+    queryKey: ["ops", "products", "pending-count"],
+    queryFn: () =>
+      apiFetch<PendingProductsCountResponse>("/api/v1/admin/products?status=PENDING"),
+    enabled: canReviewProducts,
+    staleTime: 20_000,
   });
 
-  const chatSummaryQuery = useQuery({
-    queryKey: ["ops", "chat", "summary"],
-    queryFn: () => apiFetch<ChatSummaryResponse>("/api/v1/chat"),
-    refetchInterval: 20_000,
-  });
+  const pendingProductCount = Number(pendingProductsQuery.data?.counts?.PENDING ?? 0) || 0;
 
-  const updateTaskMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: StaffTaskDTO["status"] }) =>
-      apiFetch(`/api/v1/management/tasks/${id}`, {
-        method: "PATCH",
-        body: { status },
-      }),
-    onSuccess: () => {
-      Haptics.selectionAsync().catch(() => {});
-      void queryClient.invalidateQueries({ queryKey: ["ops", "tasks"] });
-    },
-    onError: (err) => {
-      Alert.alert("Update Failed", err instanceof ApiError ? err.message : "Try again.");
-    },
-  });
+  const visibleModules =
+    role === "ADMIN"
+      ? OPERATIONS_MODULES
+      : OPERATIONS_MODULES.filter((mod) => permissions.includes(mod.id));
 
-  const tasks = tasksQuery.data?.tasks ?? [];
-  const unreadChats = chatSummaryQuery.data?.totalUnreadCount ?? 0;
+  const onRefresh = () => {
+    void Promise.all([
+      refreshStatus(),
+      canReviewProducts ? pendingProductsQuery.refetch() : Promise.resolve(),
+    ]);
+  };
 
   return (
     <ScrollView
@@ -99,20 +69,19 @@ function OpsHubContent() {
       contentContainerStyle={styles.container}
       refreshControl={
         <RefreshControl
-          refreshing={tasksQuery.isRefetching}
-          onRefresh={() => {
-            void Promise.all([tasksQuery.refetch(), chatSummaryQuery.refetch()]);
-          }}
+          refreshing={pendingProductsQuery.isRefetching}
+          onRefresh={onRefresh}
           tintColor={colors.primary}
         />
       }
       showsVerticalScrollIndicator={false}
     >
+      {/* Header */}
       <View style={styles.headerRow}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={[styles.heading, { color: colors.foreground }]}>Operations Hub</Text>
           <Text style={[styles.subheading, { color: colors.mutedForeground }]}>
-            {role} · PIN Verified Session
+            Select an operational task module below.
           </Text>
         </View>
         <Button
@@ -124,134 +93,203 @@ function OpsHubContent() {
         />
       </View>
 
-      {/* Quick Action Cards */}
-      <View style={styles.actionGrid}>
+      {/* Admin-only Full-Width Top Card: Admin Dashboard & Analytics */}
+      {role === "ADMIN" ? (
         <Pressable
-          onPress={() => router.push("/ops/chat")}
-          style={[
-            styles.actionCard,
-            { backgroundColor: colors.card, borderColor: colors.border },
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            router.push("/ops/dashboard");
+          }}
+          style={({ pressed }) => [
+            styles.dashboardCard,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              opacity: pressed ? 0.92 : 1,
+            },
           ]}
         >
-          <View style={styles.actionTop}>
-            <MessageSquare size={20} color={colors.primary} />
-            {unreadChats > 0 ? <Badge label={`${unreadChats} new`} variant="primary" /> : null}
+          <View style={styles.dashboardWatermark} pointerEvents="none">
+            <ShieldAlert size={76} color={colors.foreground} strokeWidth={1.5} />
           </View>
-          <Text style={[styles.actionTitle, { color: colors.foreground }]}>Staff Chat</Text>
-          <Text style={[styles.actionSub, { color: colors.mutedForeground }]}>
-            HQ group & DMs
-          </Text>
+          <View style={styles.dashboardContent}>
+            <View style={styles.dashboardLeft}>
+              <View style={[styles.dashboardIconBox, { backgroundColor: colors.primarySoft }]}>
+                <ShieldAlert size={20} color={BrandColors.burntOrange} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[styles.dashboardTitle, { color: colors.foreground }]}
+                  numberOfLines={1}
+                >
+                  Admin Dashboard &amp; Analytics
+                </Text>
+                <Text
+                  style={[styles.dashboardSub, { color: colors.mutedForeground }]}
+                  numberOfLines={1}
+                >
+                  Platform-wide performance stats, analytics, and telemetry.
+                </Text>
+              </View>
+            </View>
+            <View
+              style={[
+                styles.statsPill,
+                {
+                  backgroundColor: colors.primarySoft,
+                  borderColor: colors.primaryBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.statsPillText, { color: BrandColors.burntOrange }]}>Stats</Text>
+              <ArrowRight size={12} color={BrandColors.burntOrange} />
+            </View>
+          </View>
         </Pressable>
+      ) : null}
 
+      {/* Live Pending Shop Product Review Alert Banner */}
+      {canReviewProducts && pendingProductCount > 0 ? (
         <Pressable
-          onPress={() => router.push("/ops/moderation")}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            router.push({ pathname: "/ops/products", params: { status: "PENDING" } });
+          }}
+          style={({ pressed }) => [
+            styles.alertBanner,
+            {
+              backgroundColor: colors.warningSoft,
+              borderColor: "rgba(245, 158, 11, 0.35)",
+              opacity: pressed ? 0.9 : 1,
+            },
+          ]}
+        >
+          <View style={styles.alertLeft}>
+            <View style={styles.alertIconBox}>
+              <PackageCheck size={17} color="#FFFFFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.alertTitle, { color: colors.foreground }]} numberOfLines={1}>
+                {pendingProductCount} SkrachShop Product{pendingProductCount === 1 ? "" : "s"}{" "}
+                Pending Review
+              </Text>
+              <Text
+                style={[styles.alertSub, { color: colors.mutedForeground }]}
+                numberOfLines={1}
+              >
+                Artist submissions await Management approval.
+              </Text>
+            </View>
+          </View>
+          <View style={styles.alertAction}>
+            <Text style={[styles.alertActionText, { color: colors.warning }]}>Review</Text>
+            <ArrowRight size={14} color={colors.warning} />
+          </View>
+        </Pressable>
+      ) : null}
+
+      {/* 2-Column Operational Modules Grid */}
+      {visibleModules.length === 0 ? (
+        <View
           style={[
-            styles.actionCard,
+            styles.emptyCard,
             { backgroundColor: colors.card, borderColor: colors.border },
           ]}
         >
-          <ShieldCheck size={20} color={colors.secondary} />
-          <Text style={[styles.actionTitle, { color: colors.foreground }]}>
-            Quick Moderation
+          <Settings2 size={32} color={colors.mutedForeground} />
+          <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
+            No Modules Assigned
           </Text>
-          <Text style={[styles.actionSub, { color: colors.mutedForeground }]}>
-            Art, Shop, KYC, Payouts
-          </Text>
-        </Pressable>
-      </View>
-
-      <Button
-        title="Open Full Web Admin Dashboard"
-        variant="outline"
-        size="md"
-        fullWidth
-        onPress={() =>
-          void WebBrowser.openBrowserAsync(`${APP_CONFIG.apiBaseUrl}/app/admin/dashboard`)
-        }
-        leftIcon={<ExternalLink size={15} color={colors.foreground} />}
-      />
-
-      {/* Tasks List */}
-      <View style={{ gap: 10 }}>
-        <View style={styles.sectionHeader}>
-          <CheckSquare size={17} color={colors.primary} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-            Operational Tasks ({tasks.length})
+          <Text style={[styles.emptyDesc, { color: colors.mutedForeground }]}>
+            You currently do not have permissions to access any operational modules. Contact an
+            Administrator to be assigned tasks.
           </Text>
         </View>
+      ) : (
+        <View style={styles.grid}>
+          {visibleModules.map((mod) => {
+            const Icon = mod.icon;
+            const badgeCount = mod.id === "SHOP_PRODUCTS" ? pendingProductCount : 0;
 
-        {tasksQuery.isLoading ? (
-          <View style={{ gap: 10 }}>
-            <Skeleton height={96} borderRadius={Radii.lg} />
-            <Skeleton height={96} borderRadius={Radii.lg} />
-          </View>
-        ) : tasks.length === 0 ? (
-          <EmptyState
-            title="No assigned tasks"
-            description="Assigned operational tasks will appear here."
-          />
-        ) : (
-          tasks.map((task) => {
-            const next = nextStatus(task.status);
             return (
-              <Card key={task.id} style={styles.taskCard}>
-                <View style={styles.rowBetween}>
-                  <Text
-                    style={[styles.taskTitle, { color: colors.foreground }]}
-                    numberOfLines={2}
-                  >
-                    {task.title}
-                  </Text>
-                  <Badge label={task.priority} variant={priorityVariant(task.priority)} />
-                </View>
-
-                {task.description ? (
-                  <Text
-                    numberOfLines={2}
-                    style={[styles.taskDesc, { color: colors.mutedForeground }]}
-                  >
-                    {task.description}
-                  </Text>
-                ) : null}
-
-                <View style={styles.taskFooter}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <Badge
-                      label={task.status.replace("_", " ")}
-                      variant={
-                        task.status === "COMPLETED"
-                          ? "success"
-                          : task.status === "IN_PROGRESS"
-                            ? "secondary"
-                            : "outline"
-                      }
-                    />
-                    {task.dueDate ? (
-                      <Text style={[styles.dueText, { color: colors.mutedForeground }]}>
-                        Due {formatShortDate(task.dueDate).day} {formatShortDate(task.dueDate).month}
-                      </Text>
-                    ) : null}
+              <Pressable
+                key={mod.id}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  router.push(mod.href as Href);
+                }}
+                style={({ pressed }) => [
+                  styles.tileWrap,
+                  { transform: [{ scale: pressed ? 0.97 : 1 }] },
+                ]}
+              >
+                <LinearGradient
+                  colors={mod.gradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.tileGradient}
+                >
+                  {/* Watermark icon top-right */}
+                  <View style={styles.tileWatermark} pointerEvents="none">
+                    <Icon size={54} color="#FFFFFF" strokeWidth={1.6} />
                   </View>
 
-                  <Button
-                    title={
-                      next === "IN_PROGRESS"
-                        ? "Start"
-                        : next === "COMPLETED"
-                          ? "Complete"
-                          : "Reopen"
-                    }
-                    variant={next === "COMPLETED" ? "secondary" : "primary"}
-                    size="sm"
-                    loading={updateTaskMutation.isPending}
-                    onPress={() => updateTaskMutation.mutate({ id: task.id, status: next })}
-                  />
-                </View>
-              </Card>
+                  {badgeCount > 0 ? (
+                    <View style={styles.pendingPill}>
+                      <Text style={styles.pendingPillText}>{badgeCount} pending</Text>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.tileForeground}>
+                    <View style={styles.tileIconBadge}>
+                      <Icon size={17} color="#FFFFFF" />
+                    </View>
+                    <Text style={styles.tileTitle} numberOfLines={2}>
+                      {mod.title}
+                    </Text>
+                    <Text
+                      style={[styles.tileDesc, { color: mod.subtitleColor }]}
+                      numberOfLines={2}
+                    >
+                      {mod.description}
+                    </Text>
+                  </View>
+                </LinearGradient>
+              </Pressable>
             );
-          })
-        )}
-      </View>
+          })}
+
+          {/* Admin-only Dashed Card: Assign Tasks */}
+          {role === "ADMIN" ? (
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                router.push("/ops/assignments");
+              }}
+              style={({ pressed }) => [
+                styles.tileWrap,
+                styles.assignTile,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: pressed ? colors.primary : colors.border,
+                  transform: [{ scale: pressed ? 0.97 : 1 }],
+                },
+              ]}
+            >
+              <View style={[styles.assignIconCircle, { backgroundColor: colors.primarySoft }]}>
+                <Settings2 size={20} color={colors.primary} />
+              </View>
+              <Text style={[styles.assignTitle, { color: colors.foreground }]}>Assign Tasks</Text>
+              <Text
+                style={[styles.assignDesc, { color: colors.mutedForeground }]}
+                numberOfLines={2}
+              >
+                Allocate modules to Management staff.
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      )}
     </ScrollView>
   );
 }
@@ -281,80 +319,220 @@ export default function OpsTabScreen() {
 
 const styles = StyleSheet.create({
   container: {
-    padding: Spacing.lg,
-    paddingBottom: Spacing.bottomNavClearance,
-    gap: Spacing.lg,
+    padding: Spacing.md,
+    paddingBottom: Spacing.bottomNavClearance + 56,
+    gap: 12,
   },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-  },
-  heading: {
-    fontSize: 21,
-    fontWeight: "800",
-  },
-  subheading: {
-    fontSize: 12.5,
-  },
-  actionGrid: {
-    flexDirection: "row",
     gap: 10,
   },
-  actionCard: {
-    flex: 1,
-    borderRadius: Radii.lg,
+  heading: {
+    fontSize: 19,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+  },
+  subheading: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  dashboardCard: {
+    borderRadius: Radii.xl,
     borderWidth: 1,
+    padding: 14,
+    overflow: "hidden",
+    position: "relative",
+  },
+  dashboardWatermark: {
+    position: "absolute",
+    right: -8,
+    bottom: -10,
+    opacity: 0.06,
+  },
+  dashboardContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  dashboardLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flex: 1,
+  },
+  dashboardIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: Radii.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dashboardTitle: {
+    fontSize: 14.5,
+    fontWeight: "800",
+  },
+  dashboardSub: {
+    fontSize: 11.5,
+    marginTop: 1,
+  },
+  statsPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radii.full,
+    borderWidth: 1,
+  },
+  statsPillText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  alertBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    padding: 12,
+    borderRadius: Radii.xl,
+    borderWidth: 1,
+  },
+  alertLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flex: 1,
+  },
+  alertIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: Radii.md,
+    backgroundColor: "#F59E0B",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  alertTitle: {
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  alertSub: {
+    fontSize: 11,
+    marginTop: 1,
+  },
+  alertAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  alertActionText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  emptyCard: {
+    borderRadius: Radii.xl,
+    borderWidth: 1,
+    padding: 32,
+    alignItems: "center",
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  emptyDesc: {
+    fontSize: 12.5,
+    textAlign: "center",
+    lineHeight: 18,
+  },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: 11,
+  },
+  tileWrap: {
+    width: "48.5%",
+    minHeight: 132,
+    borderRadius: Radii.xl,
+    overflow: "hidden",
+  },
+  tileGradient: {
+    flex: 1,
+    padding: 13,
+    justifyContent: "flex-end",
+    position: "relative",
+  },
+  tileWatermark: {
+    position: "absolute",
+    top: 4,
+    right: 4,
+    opacity: 0.2,
+  },
+  pendingPill: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    zIndex: 5,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radii.full,
+  },
+  pendingPillText: {
+    color: "#C2410C",
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  tileForeground: {
+    gap: 4,
+    zIndex: 2,
+  },
+  tileIconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    backgroundColor: "rgba(255,255,255,0.22)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  tileTitle: {
+    color: "#FFFFFF",
+    fontSize: 13.5,
+    fontWeight: "800",
+    lineHeight: 17,
+  },
+  tileDesc: {
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  assignTile: {
+    borderWidth: 2,
+    borderStyle: "dashed",
+    alignItems: "center",
+    justifyContent: "center",
     padding: 14,
     gap: 6,
   },
-  actionTop: {
-    flexDirection: "row",
+  assignIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
+    marginBottom: 2,
   },
-  actionTitle: {
-    fontSize: 14.5,
+  assignTitle: {
+    fontSize: 13.5,
     fontWeight: "800",
+    textAlign: "center",
   },
-  actionSub: {
-    fontSize: 11.5,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-  },
-  taskCard: {
-    gap: 8,
-  },
-  rowBetween: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  taskTitle: {
-    flex: 1,
-    fontSize: 14.5,
-    fontWeight: "700",
-  },
-  taskDesc: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  taskFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 4,
-  },
-  dueText: {
-    fontSize: 11.5,
-    fontWeight: "600",
+  assignDesc: {
+    fontSize: 11,
+    lineHeight: 15,
+    textAlign: "center",
   },
 });

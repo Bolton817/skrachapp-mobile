@@ -1,18 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { Bell, Moon, Search, Sun } from "lucide-react-native";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/ui/Avatar";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { useAppSession } from "@/context/app-session-context";
 import { useAppTheme } from "@/context/theme-context";
 import { apiFetch } from "@/lib/api-client";
 import { Radii, Spacing } from "@/theme/tokens";
 import type { NotificationSummaryDTO } from "@/types/api";
-
-const logoSource = require("@/assets/images/skrachapp-logo.png");
 
 export function TopNav() {
   const insets = useSafeAreaInsets();
@@ -46,7 +44,7 @@ export function TopNav() {
           onPress={() => router.navigate("/(tabs)/home")}
           style={styles.brand}
         >
-          <Image source={logoSource} style={styles.logo} contentFit="contain" />
+          <BrandLogo width={118} height={32} />
         </Pressable>
 
         <View style={styles.actions}>
@@ -136,10 +134,6 @@ const styles = StyleSheet.create({
   brand: {
     flexDirection: "row",
     alignItems: "center",
-  },
-  logo: {
-    width: 112,
-    height: 30,
   },
   actions: {
     flexDirection: "row",

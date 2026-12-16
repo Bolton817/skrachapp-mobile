@@ -1,22 +1,22 @@
 import { Stack } from "expo-router";
 import React from "react";
-import { useAppTheme } from "@/context/theme-context";
+import { AuthBackgroundProvider } from "@/lib/auth-backgrounds";
 
 export default function AuthGroupLayout() {
-  const { colors } = useAppTheme();
-
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: colors.background },
-        animation: "fade",
-      }}
-    >
-      <Stack.Screen name="login" />
-      <Stack.Screen name="signup" />
-      <Stack.Screen name="verify" />
-      <Stack.Screen name="suspended" />
-    </Stack>
+    <AuthBackgroundProvider>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: "#0A0A0A" },
+          animation: "fade",
+        }}
+      >
+        <Stack.Screen name="login" />
+        <Stack.Screen name="signup" />
+        <Stack.Screen name="verify" />
+        <Stack.Screen name="suspended" />
+      </Stack>
+    </AuthBackgroundProvider>
   );
 }

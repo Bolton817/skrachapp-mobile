@@ -1,21 +1,25 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Image } from "expo-image";
 import * as Notifications from "expo-notifications";
 import { Stack, useRouter, useSegments, type Href } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { BrandLogo } from "@/components/ui/BrandLogo";
+import { OperationsFloatingChatButton } from "@/components/operations/OperationsFloatingChatButton";
 import { AppSessionProvider, useAppSession } from "@/context/app-session-context";
 import { OperationsPinProvider } from "@/context/operations-pin-context";
 import { ThemeProvider, useAppTheme } from "@/context/theme-context";
 import { setUnauthorizedListener } from "@/lib/api-client";
+import {
+  buildVerifyRouteParams,
+  clearPendingOtp,
+  loadPendingOtp,
+} from "@/lib/pending-otp-storage";
 import { resolveNotificationRoute } from "@/lib/push-notifications";
 import { queryClient } from "@/lib/query-client";
-
-const logoSource = require("@/assets/images/skrachapp-logo.png");
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -24,15 +28,22 @@ function RootNavigator() {
   const segments = useSegments();
   const { colors, isDark } = useAppTheme();
   const { user, isAuthenticated, isPending, signOut } = useAppSession();
+  const [hasHydrated, setHasHydrated] = useState(false);
+  const segmentsRef = useRef<string[]>([]);
+  segmentsRef.current = segments as string[];
 
   useEffect(() => {
     if (!isPending) {
+      setHasHydrated(true);
       SplashScreen.hideAsync().catch(() => {});
     }
   }, [isPending]);
 
   useEffect(() => {
     setUnauthorizedListener(() => {
+      // Never force-reset the user to login while they are in the middle of auth/OTP verification
+      if (segmentsRef.current[0] === "(auth)") return;
+
       void signOut().then(() => {
         router.replace("/(auth)/login");
       });
@@ -52,7 +63,7 @@ function RootNavigator() {
   }, [router]);
 
   useEffect(() => {
-    if (isPending) return;
+    if (!hasHydrated || isPending) return;
 
     const segmentList = segments as string[];
     const rootSegment = segmentList[0];
@@ -68,20 +79,35 @@ function RootNavigator() {
     }
 
     if (!isAuthenticated && !inAuthGroup && !inLegalGroup) {
-      router.replace("/(auth)/login");
-      return;
+      let cancelled = false;
+      void loadPendingOtp().then((pending) => {
+        if (cancelled) return;
+        if (pending) {
+          router.replace({
+            pathname: "/(auth)/verify",
+            params: buildVerifyRouteParams(pending),
+          });
+        } else {
+          router.replace("/(auth)/login");
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
     }
 
     if (isAuthenticated && inAuthGroup) {
+      void clearPendingOtp();
       router.replace("/(tabs)/home");
     }
-  }, [isPending, isAuthenticated, user?.status, segments, router]);
+  }, [hasHydrated, isPending, isAuthenticated, user?.status, segments, router]);
 
-  if (isPending) {
+  // Only show blocking splash during initial boot so foreground session refetches never unmount the Stack
+  if (!hasHydrated) {
     return (
       <View style={[styles.splash, { backgroundColor: colors.background }]}>
         <StatusBar style={isDark ? "light" : "dark"} />
-        <Image source={logoSource} style={styles.splashLogo} contentFit="contain" />
+        <BrandLogo width={180} height={54} />
         <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: 18 }} />
       </View>
     );
@@ -293,18 +319,130 @@ function RootNavigator() {
         <Stack.Screen
           name="ops/chat/index"
           options={{
+            headerShown: false,
+          }}
+        />
+        <Stack.Screen
+          name="ops/chat/[userId]"
+          options={{
+            headerShown: false,
+          }}
+        />
+        <Stack.Screen
+          name="ops/dashboard"
+          options={{
             headerShown: true,
-            title: "Management Chat",
+            title: "Admin Dashboard",
             headerStyle: { backgroundColor: colors.background },
             headerTintColor: colors.foreground,
             headerShadowVisible: false,
           }}
         />
         <Stack.Screen
-          name="ops/chat/[userId]"
+          name="ops/assignments"
           options={{
             headerShown: true,
-            title: "Staff Conversation",
+            title: "Task Assignments",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="ops/temp-artists"
+          options={{
+            headerShown: true,
+            title: "Artist & Media Ingestion",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="ops/artist-applications"
+          options={{
+            headerShown: true,
+            title: "Artist Applications",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="ops/products"
+          options={{
+            headerShown: true,
+            title: "Shop Product Reviews",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="ops/content"
+          options={{
+            headerShown: true,
+            title: "Content Moderation",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="ops/workshops"
+          options={{
+            headerShown: true,
+            title: "Initiatives Management",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="ops/payouts"
+          options={{
+            headerShown: true,
+            title: "Payouts & Finances",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="ops/emails"
+          options={{
+            headerShown: true,
+            title: "Emails & Newsletters",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="ops/users"
+          options={{
+            headerShown: true,
+            title: "User Management",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="ops/orders"
+          options={{
+            headerShown: true,
+            title: "Global Orders",
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="ops/subscriptions"
+          options={{
+            headerShown: true,
+            title: "Subscriptions",
             headerStyle: { backgroundColor: colors.background },
             headerTintColor: colors.foreground,
             headerShadowVisible: false,
@@ -313,11 +451,7 @@ function RootNavigator() {
         <Stack.Screen
           name="ops/moderation"
           options={{
-            headerShown: true,
-            title: "Quick Moderation",
-            headerStyle: { backgroundColor: colors.background },
-            headerTintColor: colors.foreground,
-            headerShadowVisible: false,
+            headerShown: false,
           }}
         />
         <Stack.Screen
@@ -371,6 +505,7 @@ function RootNavigator() {
           }}
         />
       </Stack>
+      <OperationsFloatingChatButton />
     </>
   );
 }
@@ -401,9 +536,5 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-  },
-  splashLogo: {
-    width: 170,
-    height: 48,
   },
 });
