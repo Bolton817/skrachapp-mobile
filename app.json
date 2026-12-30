@@ -2,7 +2,7 @@
   "expo": {
     "name": "Skrach Art",
     "slug": "skrachart-mobile",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/site_icon.png",
     "scheme": "skrachart",
@@ -15,6 +15,7 @@
     },
     "android": {
       "package": "ke.co.skrachart.app",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#FDFBF7",
         "foregroundImage": "./assets/images/site_icon.png"
